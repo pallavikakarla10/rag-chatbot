@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+
+    <title>RAG PDF Chatbot</title>
+
+    <style>
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f2f4f8;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .chat-container {
+            width: 900px;
+            max-width: 95%;
+            height: 700px;
+            background: white;
+            border-radius: 20px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 10px 35px rgba(0, 0, 0, 0.15);
+        }
+
+        /* HEADER */
+
+        .header {
+            background: #343434;
+            color: white;
+            padding: 20px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: 25px;
+        }
+
+        .header p {
+            margin: 6px 0 0;
+            color: #d0d0d0;
+            font-size: 15px;
+        }
+
+        .header-buttons {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .upload-button,
+        .clear-button {
+            background: transparent;
+            color: white;
+            border: 1px solid #777;
+            border-radius: 8px;
+            padding: 10px 16px;
+            cursor: pointer;
+            font-size: 14px;
+            white-space: nowrap;
+        }
+
+        .upload-button:hover,
+        .clear-button:hover {
+            background: #555;
+        }
+
+        .upload-button:disabled,
+        .clear-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* HIDDEN FILE INPUT */
+
+        #pdf-file {
+            display: none;
+        }
+
+        /* UPLOAD STATUS */
+
+        #upload-status {
+            display: none;
+            padding: 12px 25px;
+            background: #fff3cd;
+            color: #664d03;
+            border-bottom: 1px solid #ffe69c;
+            font-size: 14px;
+        }
+
+        #upload-status.success {
+            background: #d1e7dd;
+            color: #0f5132;
+            border-bottom-color: #badbcc;
+        }
+
+        #upload-status.error {
+            background: #f8d7da;
+            color: #842029;
+            border-bottom-color: #f5c2c7;
+        }
+
+        /* CHAT AREA */
+
+        #chat-box {
+            flex: 1;
+            overflow-y: auto;
+            padding: 25px;
+            background: #f8f9fb;
+        }
+
+        .message-row {
+            display: flex;
+            margin-bottom: 20px;
+        }
+
+        .user-row {
+            justify-content: flex-end;
+        }
+
+        .bot-row {
+            justify-content: flex-start;
+        }
+
+        .message {
+            max-width: 75%;
+            padding: 15px 18px;
+            border-radius: 16px;
+            line-height: 1.6;
+            font-size: 16px;
+            white-space: pre-wrap;
+        }
+
+        /* USER MESSAGE */
+
+        .user-message {
+            background: #343434;
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        /* BOT MESSAGE */
+
+        .bot-message {
+            background: #e9edf2;
+            color: #222;
+            border-bottom-left-radius: 4px;
+        }
+
+        /* SOURCES */
+
+        details {
+            margin-top: 15px;
+            border-top: 1px solid #c9cdd2;
+            padding-top: 12px;
+        }
+
+        summary {
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 15px;
+        }
+
+        .source-card {
+            background: white;
+            margin-top: 10px;
+            padding: 12px;
+            border-radius: 10px;
+            border: 1px solid #dcdfe3;
+            line-height: 1.6;
+        }
+
+        .source-title {
+            font-weight: bold;
+            margin-bottom: 6px;
+            color: #333;
+        }
+
+        .source-file {
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+
+        .source-chunk {
+            font-size: 13px;
+            color: #666;
+        }
+
+        /* LOADING */
+
+        .loading {
+            font-style: italic;
+            color: #666;
+        }
+
+        .typing-dots span {
+            animation: blink 1.4s infinite;
+        }
+
+        .typing-dots span:nth-child(2) {
+            animation-delay: 0.2s;
+        }
+
+        .typing-dots span:nth-child(3) {
+            animation-delay: 0.4s;
+        }
+
+        @keyframes blink {
+
+            0% {
+                opacity: 0.2;
+            }
+
+            20% {
+                opacity: 1;
+            }
+
+            100% {
+                opacity: 0.2;
+            }
+
+        }
+
+        /* INPUT AREA */
+
+        .input-area {
+            display: flex;
+            gap: 12px;
+            padding: 18px;
+            border-top: 1px solid #ddd;
+            background: white;
+        }
+
+        #question {
+            flex: 1;
+            padding: 15px;
+            border: 1px solid #ccc;
+            border-radius: 12px;
+            font-size: 16px;
+            outline: none;
+        }
+
+        #question:focus {
+            border-color: #555;
+        }
+
+        #send-button {
+            background: #343434;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            padding: 0 28px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        #send-button:hover {
+            background: #555;
+        }
+
+        #send-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* MOBILE */
+
+        @media (max-width: 600px) {
+
+            .chat-container {
+                height: 100vh;
+                max-width: 100%;
+                border-radius: 0;
+            }
+
+            .header {
+                padding: 18px;
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .header h1 {
+                font-size: 20px;
+            }
+
+            .header p {
+                font-size: 13px;
+            }
+
+            .header-buttons {
+                width: 100%;
+            }
+
+            .upload-button,
+            .clear-button {
+                flex: 1;
+            }
+
+            .message {
+                max-width: 88%;
+            }
+
+            #send-button {
+                padding: 0 18px;
+            }
+
+        }
+
+    </style>
+
+</head>
+
+
+<body>
+
+    <div class="chat-container">
+
+        <!-- HEADER -->
+
+        <div class="header">
+
+            <div>
+
+                <h1>🤖 RAG PDF Chatbot</h1>
+
+                <p>
+                    Upload PDFs and ask questions from your documents
+                </p>
+
+            </div>
+
+
+            <div class="header-buttons">
+
+                <!-- Hidden PDF input -->
+
+                <input
+                    type="file"
+                    id="pdf-file"
+                    accept=".pdf,application/pdf"
+                    onchange="uploadPDF()">
+
+
+                <!-- Upload button -->
+
+                <button
+                    id="upload-button"
+                    class="upload-button"
+                    onclick="document.getElementById('pdf-file').click()">
+
+                    📤 Upload PDF
+
+                </button>
+
+
+                <!-- Clear button -->
+
+                <button
+                    id="clear-button"
+                    class="clear-button"
+                    onclick="clearChat()">
+
+                    🗑 Clear
+
+                </button>
+
+            </div>
+
+        </div>
+
+
+        <!-- UPLOAD STATUS -->
+
+        <div id="upload-status"></div>
+
+
+        <!-- CHAT AREA -->
+
+        <div id="chat-box">
+
+            <div class="message-row bot-row">
+
+                <div class="message bot-message">
+
+                    Hello! 👋 I'm your PDF assistant.
+
+                    Upload a PDF using the 📤 Upload PDF button, then ask me questions from your documents.
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- INPUT AREA -->
+
+        <div class="input-area">
+
+            <input
+                type="text"
+                id="question"
+                placeholder="Ask a question..."
+                autocomplete="off">
+
+
+            <button
+                id="send-button"
+                onclick="askQuestion()">
+
+                Send
+
+            </button>
+
+        </div>
+
+    </div>
+
+
+    <script>
+
+        // ==========================================
+        // UPLOAD PDF
+        // ==========================================
+
+        async function uploadPDF() {
+
+            const fileInput =
+                document.getElementById("pdf-file");
+
+            const uploadButton =
+                document.getElementById("upload-button");
+
+            const status =
+                document.getElementById("upload-status");
+
+
+            // Check if file was selected
+
+            if (
+                fileInput.files.length === 0
+            ) {
+
+                return;
+
+            }
+
+
+            const file =
+                fileInput.files[0];
+
+
+            // Extra PDF validation
+
+            if (
+                !file.name.toLowerCase().endsWith(".pdf")
+            ) {
+
+                showUploadStatus(
+                    "❌ Please select a valid PDF file.",
+                    "error"
+                );
+
+                fileInput.value = "";
+
+                return;
+
+            }
+
+
+            // Disable button
+
+            uploadButton.disabled = true;
+
+
+            // Show status
+
+            showUploadStatus(
+                "⏳ Uploading PDF and rebuilding the database. This may take a minute...",
+                ""
+            );
+
+
+            // Create form data
+
+            const formData =
+                new FormData();
+
+            formData.append(
+    "pdf",
+    file
+);
+
+            try {
+
+                // Send PDF to Flask
+
+                const response =
+                    await fetch(
+                        "/upload",
+                        {
+                            method: "POST",
+                            body: formData
+                        }
+                    );
+
+
+                const data =
+                    await response.json();
+                console.log("Upload response:", data);
+
+                if (
+                    data.success
+                ) {
+
+                    showUploadStatus(
+                        "✅ " + data.message,
+                        "success"
+                    );
+
+                }
+
+                else {
+
+                    showUploadStatus(
+                        "❌ " + data.message,
+                        "error"
+                    );
+
+                }
+
+            }
+
+            catch (error) {
+
+                showUploadStatus(
+                    "❌ Something went wrong while uploading the PDF.",
+                    "error"
+                );
+
+            }
+
+
+            // Enable button again
+
+            uploadButton.disabled = false;
+
+
+            // Clear selected file
+
+            fileInput.value = "";
+
+        }
+
+
+        // ==========================================
+        // SHOW UPLOAD STATUS
+        // ==========================================
+
+        function showUploadStatus(
+            message,
+            type
+        ) {
+
+            const status =
+                document.getElementById("upload-status");
+
+
+            status.style.display =
+                "block";
+
+
+            status.className =
+                type;
+
+
+            status.textContent =
+                message;
+
+        }
+
+
+        // ==========================================
+        // ASK QUESTION
+        // ==========================================
+
+        async function askQuestion() {
+
+            const questionInput =
+                document.getElementById("question");
+
+            const question =
+                questionInput.value.trim();
+
+            const chatBox =
+                document.getElementById("chat-box");
+
+            const sendButton =
+                document.getElementById("send-button");
+
+
+            // Don't send empty questions
+
+            if (
+                !question
+            ) {
+
+                return;
+
+            }
+
+
+            // Create user row
+
+            const userRow =
+                document.createElement("div");
+
+            userRow.className =
+                "message-row user-row";
+
+
+            // Create user message
+
+            const userMessage =
+                document.createElement("div");
+
+            userMessage.className =
+                "message user-message";
+
+            userMessage.textContent =
+                question;
+
+
+            userRow.appendChild(
+                userMessage
+            );
+
+            chatBox.appendChild(
+                userRow
+            );
+
+
+            // Clear input
+
+            questionInput.value = "";
+
+
+            // Disable while generating
+
+            sendButton.disabled = true;
+
+            questionInput.disabled = true;
+
+
+            // Create bot row
+
+            const botRow =
+                document.createElement("div");
+
+            botRow.className =
+                "message-row bot-row";
+
+
+            // Loading message
+
+            const loadingMessage =
+                document.createElement("div");
+
+            loadingMessage.className =
+                "message bot-message loading";
+
+            loadingMessage.innerHTML =
+                `Thinking
+                <span class="typing-dots">
+                    <span>.</span>
+                    <span>.</span>
+                    <span>.</span>
+                </span>`;
+
+
+            botRow.appendChild(
+                loadingMessage
+            );
+
+            chatBox.appendChild(
+                botRow
+            );
+
+
+            // Scroll down
+
+            chatBox.scrollTop =
+                chatBox.scrollHeight;
+
+
+            try {
+
+                // Send question to Flask
+
+                const response =
+                    await fetch(
+                        "/ask",
+                        {
+                            method: "POST",
+
+                            headers: {
+                                "Content-Type":
+                                    "application/json"
+                            },
+
+                            body:
+                                JSON.stringify({
+                                    question: question
+                                })
+                        }
+                    );
+
+
+                const data =
+                    await response.json();
+
+
+                // Remove loading style
+
+                loadingMessage.classList.remove(
+                    "loading"
+                );
+
+
+                // Clear loading message
+
+                loadingMessage.innerHTML =
+                    "";
+
+
+                // Create answer
+
+                const answerText =
+                    document.createElement("div");
+
+                answerText.textContent =
+                    data.answer;
+
+
+                loadingMessage.appendChild(
+                    answerText
+                );
+
+
+                // Show sources
+
+                if (
+                    data.sources &&
+                    data.sources.length > 0
+                ) {
+
+                    const details =
+                        document.createElement("details");
+
+
+                    const summary =
+                        document.createElement("summary");
+
+                    summary.textContent =
+                        "📚 View Sources";
+
+
+                    details.appendChild(
+                        summary
+                    );
+
+
+                    data.sources.forEach(
+                        function(
+                            source,
+                            index
+                        ) {
+
+                            const sourceCard =
+                                document.createElement(
+                                    "div"
+                                );
+
+                            sourceCard.className =
+                                "source-card";
+
+
+                            const sourceTitle =
+                                document.createElement(
+                                    "div"
+                                );
+
+                            sourceTitle.className =
+                                "source-title";
+
+                            sourceTitle.textContent =
+                                "Source " +
+                                (index + 1);
+
+
+                            const sourceFile =
+                                document.createElement(
+                                    "div"
+                                );
+
+                            sourceFile.className =
+                                "source-file";
+
+                            sourceFile.textContent =
+                                "📄 File: " +
+                                source.file;
+
+
+                            const sourceChunk =
+                                document.createElement(
+                                    "div"
+                                );
+
+                            sourceChunk.className =
+                                "source-chunk";
+
+                            sourceChunk.textContent =
+                                "📌 Chunk: " +
+                                source.chunk;
+
+
+                            sourceCard.appendChild(
+                                sourceTitle
+                            );
+
+                            sourceCard.appendChild(
+                                sourceFile
+                            );
+
+                            sourceCard.appendChild(
+                                sourceChunk
+                            );
+
+
+                            details.appendChild(
+                                sourceCard
+                            );
+
+                        }
+                    );
+
+
+                    loadingMessage.appendChild(
+                        details
+                    );
+
+                }
+
+            }
+
+            catch (
+                error
+            ) {
+
+                loadingMessage.classList.remove(
+                    "loading"
+                );
+
+                loadingMessage.textContent =
+                    "Sorry, something went wrong. Please try again.";
+
+            }
+
+
+            // Enable again
+
+            sendButton.disabled =
+                false;
+
+            questionInput.disabled =
+                false;
+
+            questionInput.focus();
+
+
+            // Scroll down
+
+            chatBox.scrollTop =
+                chatBox.scrollHeight;
+
+        }
+
+
+        // ==========================================
+        // ENTER KEY
+        // ==========================================
+
+        document
+            .getElementById("question")
+            .addEventListener(
+                "keypress",
+                function(event) {
+
+                    if (
+                        event.key === "Enter"
+                    ) {
+
+                        event.preventDefault();
+
+                        askQuestion();
+
+                    }
+
+                }
+            );
+
+
+        // ==========================================
+        // CLEAR CHAT
+        // ==========================================
+
+        function clearChat() {
+
+            const chatBox =
+                document.getElementById(
+                    "chat-box"
+                );
+
+
+            chatBox.innerHTML =
+                `
+                <div class="message-row bot-row">
+
+                    <div class="message bot-message">
+
+                        Hello! 👋 I'm your PDF assistant.
+
+                        Upload a PDF using the 📤 Upload PDF button, then ask me questions from your documents.
+
+                    </div>
+
+                </div>
+                `;
+
+        }
+
+    </script>
+
+</body>
+
+</html>
